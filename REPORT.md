@@ -193,8 +193,38 @@ Bên cạnh đó, dù có 8 triple REQUIRES liên quan đến PDF export (7 đú
 
 ## 6. GraphRAG
 
-- q11: trang nào lọt vào subgraph? So với top-6 của flat: …
-- Bỏ hub cut-off thì sao (số node, chất lượng câu trả lời): …
+Số liệu từ `scratch_part6.py` trên graph đầy đủ ở mục 5; câu trả lời sinh bằng `gemini-3.1-flash-lite`. `textualize` ưu tiên các trang BM25 top-3 (cùng truy vấn với `seeds`) trước khi xếp theo số fact; không có bước này q11 chỉ lấy được 2/3 gold (mất `integrations-third-party-libraries`) và q13 0/1 (mất `timeline-js-migration`).
+
+- q11: trang nào lọt vào subgraph? So với top-6 của flat:
+
+  | | q11 |
+  |---|---|
+  | Seed (7) | `ent:pdf export`, `ent:library`, `ent:export`, `ent:nexus`, `page:integrations-third-party-libraries`, `page:about-security`, `page:basics-architecture` |
+  | Subgraph | 200 node, 493 cạnh, 60 node trang; cả 3 trang gold nằm trong subgraph |
+  | Trang đưa vào context (thứ tự) | `integrations-third-party-libraries`, `about-security`, `basics-architecture`, `features-pdf-export`, `graph-nexus`, `about-alpha-beta-features` — gold 3/3 |
+  | Flat top-6 (heading) | `integrations-third-party-libraries`, `about-security`, `basics-architecture`, `graph-nexus`, `features-chart-export`, `features-pdf-export` — gold 3/3 |
+  | Triple PDF (lớp llm) | 14/14 nằm trong subgraph và trong 40 fact của context (8 `REQUIRES`, còn lại CONFIGURED_BY / ALTERNATIVE_TO / INCOMPATIBLE_WITH / IGNORES / PART_OF) |
+  | 40 fact theo quan hệ | PART_OF 21, REQUIRES 13, CONFIGURED_BY 3, INCOMPATIBLE_WITH 1, ALTERNATIVE_TO 1, IGNORES 1 |
+  | Đoạn văn của `features-pdf-export` | chunk "PDF Export > Introduction"; context không chứa "built into Nexus" / "nothing extra to install". BM25 trong trang: Introduction 12.51 vs Dependencies (chunk chứa "None. The PDF writer is built into Nexus…") 12.20 |
+  | Câu trả lời `graph` | "Yes, PDF export requires the third-party library PDFKit … Additionally, it can optionally use the SVG-to-PDFKit library" — không nêu mâu thuẫn mà `expected` yêu cầu |
+  | Câu trả lời `hybrid` | giống `graph` (4 chunk flat thêm vào đều thuộc trang đã có; context +1 token) |
+
+- Bỏ hub cut-off thì sao (số node, chất lượng câu trả lời): đặt `HUB_DEGREE = 10⁹`, đo trên 23 câu có gold (không gọi LLM):
+
+  | Thiết lập | Node TB | Cạnh TB | Context token TB | Page recall TB |
+  |---|---:|---:|---:|---:|
+  | `HUB_DEGREE = 40` | 251 | 667 | 2371 | 0.96 |
+  | Không cắt hub | 458 | 1343 | 2357 | 0.96 |
+
+  5 câu đổi danh sách trang khi bỏ cắt: q07, q14, q16, q18, q20. q11 không cắt: 329 node / 941 cạnh (so với 200 / 493), cùng 6 trang, cùng ~2205 context token và cùng câu trả lời.
+
+**Nhận xét:** Cả hai giả thuyết ở mục 5 đều bị bác bỏ với q11: toàn bộ 14 triple về PDF đều xuất hiện trong subgraph và lọt vào top-40 fact của context (vì ent:pdf export là seed nên các cạnh của nó được duyệt ngay từ bước 1), nhưng vế phủ định "không cần dependency" vẫn không tới được context.
+
+Vì vậy, dù đạt đủ 3/3 trang gold và giữ trọn 14 triple về PDF, graph vẫn trả lời lệch kỳ vọng của q11 (chỉ khẳng định một chiều rằng PDF export cần thư viện PDFKit mà không chỉ ra mâu thuẫn, kể cả ở chế độ hybrid khi 4 chunk flat thêm vào đều thuộc các trang đã có và chỉ tăng 1 token). Nguyên nhân nằm ở cả tầng biểu diễn tri thức lẫn tầng chọn đoạn: ontology thiếu quan hệ biểu diễn việc không cần phụ thuộc; từ vựng câu hỏi (require, third-party, library) lệch với cách diễn đạt của nguyên văn (None… built into Nexus… nothing extra to install), nên cả cách chọn chunk đang dùng (đếm token trùng) lẫn BM25 (thử riêng: Introduction 12.51 vs Dependencies 12.20) đều chọn chunk Introduction thay vì chunk Dependencies; đồng thời hơn một nửa context (21/40 fact) bị chiếm bởi PART_OF có giá trị phân biệt thấp, làm loãng tín hiệu đối chiếu. Như vậy ở q11, flat, agentic và graph đều trượt; chỉ wiki phát hiện được mâu thuẫn, và là ở bước index (mục 4).
+
+Về HUB_DEGREE=40, khi bỏ cắt trên 23 câu có gold, subgraph phình gần gấp đôi (từ trung bình 251 node / 667 cạnh lên 458 node / 1343 cạnh) nhưng context token (2371 vs 2357) và page recall (0.96 vs 0.96) gần như không đổi do bị chặn bởi MAX_FACTS = 40, MAX_PAGES = 6 và ưu tiên trang seed BM25. Cut-off vẫn ảnh hưởng tới nội dung context: 5 câu (q07, q14, q16, q18, q20) đổi danh sách trang, chỉ là không đổi các trang gold. Trên graph này chi phí tính toán gần như không đáng kể (mỗi câu khoảng 0.1 s cả khi có lẫn không có cut-off), nên lợi ích kiềm chế kích thước đồ thị duyệt là lợi ích dự kiến khi đồ thị dày hơn hoặc số hop lớn hơn. Giả thuyết (chưa kiểm chứng): cơ chế này chỉ trở nên thật sự quan trọng khi tầng textualize nới rộng ngân sách fact/page, khi truy vấn cần nhiều hop hơn qua các node bậc cao, hoặc khi bỏ qua bước chọn đoạn theo trang seed.
+
+Đánh giá còn các giới hạn sau: câu trả lời của GraphRAG dùng Gemini flash-lite, mỗi câu mới chạy một lần, và mới phân tích sâu một câu (q11); `textualize` lệch khỏi docstring ở chỗ ưu tiên trang seed BM25, và chính thay đổi này góp phần giữ page recall không đổi khi bỏ cut-off.
 
 ## 7. Benchmark
 
