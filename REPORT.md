@@ -151,13 +151,41 @@ Về khử trùng lặp (dedup), việc loại 153 fact từ 16 trang react → 
 
 ## 5. Knowledge graph
 
-| Loại node / quan hệ | Số lượng | Lớp |
-| --------------------- | ----------- | ---- |
-| …                    | …          | …   |
+Graph đầy đủ (`python -m kb.graph_build`, 110 trang): **806 node / 3287 cạnh**. Lớp LLM trích bằng `gemini-3.1-flash-lite` (qua endpoint tương thích OpenAI; wiki ở mục 4 dùng Claude). Số liệu từ `scratch_part5.py`, không gọi API.
 
-- Tỉ lệ triple bị loại: sai ontology …%, sai evidence …%.
-- 3 triple hữu ích nhất: …
-- 1 triple sai lọt qua bộ lọc, và vì sao lọt: …
+| Loại node / quan hệ | Số lượng | Lớp |
+|---|---:|---|
+| Node Symbol | 266 | deterministic |
+| Node Page | 110 | deterministic |
+| Node Section | 11 | deterministic |
+| Node Object | 11 | deterministic |
+| Node Option / Feature / Library / Method / Value / Component / Mode / Event | 94 / 83 / 56 / 53 / 50 / 36 / 24 / 12 (tổng 408) | llm (`ent:`) |
+| MENTIONS | 434 | deterministic |
+| LINKS_TO | 347 | deterministic |
+| MEMBER_OF | 256 | deterministic |
+| IN_SECTION | 110 | deterministic |
+| NEXT | 95 | deterministic |
+| CONFIGURED_BY | 176 | llm |
+| PART_OF | 172 | llm |
+| REQUIRES | 131 | llm |
+| DEFAULT_IS | 62 | llm |
+| INCOMPATIBLE_WITH | 26 | llm |
+| IGNORES | 22 | llm |
+| ALTERNATIVE_TO | 18 | llm |
+| REPLACED_BY | 12 | llm |
+| MENTIONED_IN | 844 | derived |
+| RELATED | 582 (156 khi chạy `--no-llm`) | derived |
+| **Tổng cạnh** | deterministic 1242 · llm 619 · derived 1426 | |
+
+- Lớp LLM: 619 triple trên 108 trang (TB 5.7 triple/trang); 2 trang 0 triple (`examples-chronograph` 177 ký tự, `examples-incidenttimeline` 259 ký tự, model trả `[]`). Trong 1238 đầu mút triple, 142 (11.5%) khớp vào node `sym:` có sẵn, 1096 tạo node `ent:` mới (457 tên thực thể khác nhau).
+- Chi phí index graph (`out/index_costs.json`): 110 lời gọi strong, 124 365 token vào / 45 710 token ra, 198.5 s LLM, 0.7058 USD theo giá placeholder.
+- Tỉ lệ triple bị loại (tính lại từ câu trả lời thô trong cache): model đề xuất 624 item, giữ 619, loại 5 (0.8%) — sai ontology 0%, sai evidence 0.8% (5/624), head/tail rỗng 0; 0 type ngoài `ENTITY_TYPES` phải đổi thành `Feature`; mọi câu trả lời đều parse được.
+- Triple về PDF export (q11), 14 triple: 7 triple PDF export `-REQUIRES->` PDFKit / SVG-to-PDFKit / `pdfkit.standalone.cjs` / "extra dependencies" / "Library" từ `about-security`, `integrations-third-party-libraries`, `installing-upgrading`, `installing-using-graph-nexus-with-plain-javascript` và `-rollup`, cộng 1 triple đảo chiều `Nexus -REQUIRES-> PDF export` (`-webpack`); không triple nào biểu diễn vế "không cần dependency, PDF writer có sẵn" của `features-pdf-export`.
+- 3 triple hữu ích nhất:
+  1. `3D view -INCOMPATIBLE_WITH-> map mode` [features-3d-view], evidence: *"Map mode is always 2D: `view3d` is ignored while a map is shown."* Phục vụ q10: map mode luôn 2D, `view3d` bị bỏ qua khi đang mở map.
+  2. `centrality metrics -IGNORES-> Self Links` [features-self-links], evidence: *"The centrality metrics (betweenness, closeness, eigenCentrality and pageRank) don't consider self links in their calculations"*. Phục vụ q06 về phần PageRank; phần degree nằm ở triple bổ sung `degrees -IGNORES-> Self Links` cùng trang (*"The degrees function doesn't count self links in the number of each node's links."*).
+  3. `Map mode -INCOMPATIBLE_WITH-> combo().open()` [basics-map-mode], evidence: *"You can't open combos in map mode. Open combos in network mode are closed during the transition to map mode."* Phục vụ q09: combo đang mở sẽ bị đóng khi chuyển sang map mode, và không thể mở combo trong map mode.
+- 1 triple sai lọt qua bộ lọc, và vì sao lọt: `lens -REPLACED_BY-> closed groups` [timeline-js-migration], evidence: *"If there are too many rows to label, instead of groups users can now open and close the lens."* Câu trích nói closed groups được thay bằng lens, nên triple bị đảo chiều (đúng phải là `closed groups -REPLACED_BY-> lens`); triple này ảnh hưởng trực tiếp tới q13 ("what replaced closed groups"). Triple này lọt vì `evidence_ok` chỉ kiểm tra câu evidence có xuất hiện (hoặc trùng từ đạt ngưỡng) trong trang nguồn hay không, chứ không kiểm tra quan hệ hay chiều quan hệ có đúng với nghĩa của câu trích dẫn hay không.
 
 ## 6. GraphRAG
 
