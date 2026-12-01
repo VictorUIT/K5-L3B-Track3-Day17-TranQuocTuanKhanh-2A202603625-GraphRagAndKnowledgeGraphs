@@ -97,7 +97,7 @@ Agentic tốn thêm bao nhiêu lời gọi LLM / token so với flat?
 | q25 | 1 → 5 | 1204 → 4114 + 6728 | 670 → 2314 | – | 0.0035 → 0.0108 |
 | **TB** | **1.0 → 2.8** | **1572 → 1620 + 2714** | **924 → 927** | | **0.0050 → 0.0054** |
 
-Độ trễ LLM trung bình: flat 2.0 s, agentic 4.6 s. USD tính theo giá placeholder trong `.env.example` (strong 2/10, fast 0.10/0.50 USD mỗi 1M token vào/ra), chưa phải giá thật của model.
+Độ trễ LLM trung bình: flat 2.0 s, agentic 4.6 s. USD tính theo giá niêm yết Anthropic ghi trong `.env.example` (Sonnet 5.5 strong 2/10, Haiku 5.5 fast 0.10/0.50 USD mỗi 1M token vào/ra), đúng với model Claude dùng ở lượt chạy này.
 
 Trên mẫu 8 câu, 1.8 lời gọi thêm trung bình và độ trễ 4.6s (so với 2.0s của flat) không đổi lại thêm trang gold nào: agentic chưa lần nào vượt flat về số trang gold, ở q11 còn giảm từ 3/3 xuống 2/3 do k=4 ban đầu bỏ lỡ features-pdf-export, còn ở hai câu unanswerable (q24, q25) câu trả lời vẫn giống hệt flat dù tốn thêm chi phí và ngữ cảnh. Tuy vậy, việc judge gán sufficient=False ở q24 và q25 khớp đúng với câu hỏi không có đáp án—tín hiệu cho selective generation—dù mới dựa trên 2 câu và ở cả hai flat cũng đã tự từ chối đúng nên chưa tạo khác biệt thực tế trên mẫu này.
 
@@ -105,7 +105,7 @@ Trên mẫu 8 câu, 1.8 lời gọi thêm trung bình và độ trễ 4.6s (so v
 
 Ở q11, dù flat đạt recall 3/3 theo trang nhưng câu trả lời vẫn không chỉ ra mâu thuẫn như yêu cầu của expected—mà còn khẳng định "This does not conflict"—vì chỉ lấy được chunk pdf-export#0 (Introduction) mà thiếu section chứa ý không cần phụ thuộc/writer tích hợp sẵn; phía agentic cũng trượt q11 vì không lấy được trang pdf-export, nên cả hai hệ đều không đạt câu trả lời mong đợi vì hai nguyên nhân khác nhau. Đây là ví dụ rõ cho "recall cao mà vẫn sai" và giới hạn của việc đo recall theo trang thay vì cấp chunk ở mục 7.
 
-Đánh giá chỉ dựa trên mẫu 8 câu (mỗi câu chạy một lần), dùng chi phí USD theo giá placeholder, câu trả lời mới được kiểm tra bằng tay trên vài câu và chưa chấm accuracy bằng judge (Part 7).
+Đánh giá chỉ dựa trên mẫu 8 câu (mỗi câu chạy một lần), chạy bằng Claude trong khi benchmark ở mục 7 dùng Gemini, câu trả lời mới được kiểm tra bằng tay trên vài câu và chưa chấm accuracy bằng judge (Part 7).
 
 ## 4. Compiled wiki
 
@@ -135,7 +135,7 @@ Trên mẫu 8 câu, 1.8 lời gọi thêm trung bình và độ trễ 4.6s (so v
   | Bài bị cắt | 1/22: `timeline-component` chạm `max_tokens=8000` (tính cả token suy nghĩ) |
   | Dòng `CONFLICT` | 30 dòng trong `_lint.md` |
 
-- Chi phí index wiki (`out/index_costs.json`): 132 lời gọi (110 fast ghi chú trang + 22 strong biên dịch topic), 306 321 token vào / 134 192 token ra (fast 207 960 / 53 404, strong 98 361 / 80 788), 1 051.9 s LLM, 1.0521 USD theo giá placeholder. Không tính lần thử `--limit 10` và các lần build lỗi/thử lại (trước khi `kb/llm.py` chuyển sang streaming).
+- Chi phí index wiki (`out/index_costs.json`): 132 lời gọi (110 fast ghi chú trang + 22 strong biên dịch topic), 306 321 token vào / 134 192 token ra (fast 207 960 / 53 404, strong 98 361 / 80 788), 1 051.9 s LLM, 1.0521 USD theo giá niêm yết Anthropic (Sonnet 5.5 2/10, Haiku 5.5 0.10/0.50 USD mỗi 1M token). Không tính lần thử `--limit 10` và các lần build lỗi/thử lại (trước khi `kb/llm.py` chuyển sang streaming).
 
 **Phân loại 30 dòng CONFLICT:** Gán nhãn trực tiếp 30 dòng ở phần 5 của output cho thấy 11/30 (36.7%) là mâu thuẫn thật (2, 3, 4, 9, 10, 11, 13, 15, 16, 17, 23), 10/30 (33.3%) là nhầm phạm vi (1, 5, 6, 7, 12, 14, 18, 19, 29, 30), và 9/30 (30.0%) là suy diễn quá mức (8, 20, 21, 22, 24, 25, 26, 27, 28). Nếu gộp các dòng lặp cùng một mâu thuẫn (2 & 15 về dependency/extra deps; 3, 4, 16, 23 về Leaflet; 11 & 17 về nexusgraph vs graph-nexus), 11 dòng thật tương ứng với 6 mâu thuẫn riêng biệt (dòng 9 và 10 thuộc export, 13 thuộc frameworks), cho thấy nhiều dòng trong _lint.md thực chất phản ánh lặp lại cùng một xung đột qua nhiều topic thay vì thêm mâu thuẫn mới.
 
@@ -147,7 +147,7 @@ Về lọc topic, model tạo 185 nhãn hợp lệ, không nhãn nào bị loạ
 
 Về khử trùng lặp (dedup), việc loại 153 fact từ 16 trang react → js (Jaccard 0.523–0.978) giúp giảm trùng lặp khi biên dịch, nhưng cũng tạo rủi ro mất chi tiết riêng của bản React—đặc biệt ở các cặp có độ tương đồng thấp như handling-events (0.523), markers (0.597) và integration (0.607) nếu trang React có cú pháp component hoặc lưu ý không có ở bản JS (ngược lại 5 trang React không bị gộp vẫn giữ nguyên fact trong wiki).
 
-**Giới hạn:** Đánh giá còn các giới hạn sau: chưa chạy được --ask cho q11 do tài khoản hết credit; chi phí USD tính theo bảng giá placeholder và chưa cộng các lần build lỗi; bài timeline-component bị cắt; việc phân loại 30 dòng CONFLICT do một người tự gán nhãn; và rủi ro mất thông tin riêng của bản React ở các cặp dedup có Jaccard thấp chưa được đối chiếu trực tiếp từ page_notes.json hay trang gốc.
+**Giới hạn:** Đánh giá còn các giới hạn sau: chưa chạy được --ask cho q11 do tài khoản hết credit; chi phí USD tính theo giá niêm yết Claude (không cùng bảng giá với graph và benchmark dùng Gemini) và chưa cộng các lần build lỗi; bài timeline-component bị cắt; việc phân loại 30 dòng CONFLICT do một người tự gán nhãn; và rủi ro mất thông tin riêng của bản React ở các cặp dedup có Jaccard thấp chưa được đối chiếu trực tiếp từ page_notes.json hay trang gốc.
 
 ## 5. Knowledge graph
 
@@ -178,7 +178,7 @@ Graph đầy đủ (`python -m kb.graph_build`, 110 trang): **806 node / 3287 c�
 | **Tổng cạnh** | deterministic 1242 · llm 619 · derived 1426 | |
 
 - Lớp LLM: 619 triple trên 108 trang (TB 5.7 triple/trang); 2 trang 0 triple (`examples-chronograph` 177 ký tự, `examples-incidenttimeline` 259 ký tự, model trả `[]`). Trong 1238 đầu mút triple, 142 (11.5%) khớp vào node `sym:` có sẵn, 1096 tạo node `ent:` mới (457 tên thực thể khác nhau).
-- Chi phí index graph (`out/index_costs.json`): 110 lời gọi strong, 124 365 token vào / 45 710 token ra, 198.5 s LLM, 0.7058 USD theo giá placeholder.
+- Chi phí index graph (`out/index_costs.json`): 110 lời gọi strong, 124 365 token vào / 45 710 token ra, 198.5 s LLM, 0.0997 USD theo giá Gemini (0.25 / 1.50 USD mỗi 1M token vào/ra; lúc build đã ghi nhầm 0.7058 USD vì `.env` còn giá Claude).
 - Tỉ lệ triple bị loại (tính lại từ câu trả lời thô trong cache): model đề xuất 624 item, giữ 619, loại 5 (0.8%) — sai ontology 0%, sai evidence 0.8% (5/624), head/tail rỗng 0; 0 type ngoài `ENTITY_TYPES` phải đổi thành `Feature`; mọi câu trả lời đều parse được.
 - Triple về PDF export (q11), 14 triple: 7 triple PDF export `-REQUIRES->` PDFKit / SVG-to-PDFKit / `pdfkit.standalone.cjs` / "extra dependencies" / "Library" từ `about-security`, `integrations-third-party-libraries`, `installing-upgrading`, `installing-using-graph-nexus-with-plain-javascript` và `-rollup`, cộng 1 triple đảo chiều `Nexus -REQUIRES-> PDF export` (`-webpack`); không triple nào biểu diễn vế "không cần dependency, PDF writer có sẵn" của `features-pdf-export`.
 - 3 triple hữu ích nhất:

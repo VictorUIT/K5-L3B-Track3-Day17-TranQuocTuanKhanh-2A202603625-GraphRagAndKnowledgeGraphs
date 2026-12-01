@@ -9,7 +9,7 @@
     "output_tokens": 134192,
     "llm_seconds": 1051.9,
     "cost_usd": 1.0521,
-    "note": "recomputed from the LLM cache: 110 fast page-notes calls + 22 strong topic calls of the build that wrote data/wiki; excludes smoke-test and failed/retried runs; placeholder prices"
+    "note": "recomputed from the LLM cache: 110 fast page-notes calls + 22 strong topic calls of the build that wrote data/wiki; excludes smoke-test and failed/retried runs; Anthropic list prices (Sonnet 5.5 2/10, Haiku 5.5 0.10/0.50)"
   },
   "graph": {
     "nodes": 806,
@@ -49,6 +49,7 @@
     "input_tokens": 124365,
     "output_tokens": 45710,
     "llm_seconds": 198.5,
-    "cost_usd": 0.7058
+    "cost_usd": 0.0997,
+    "note": "gemini-3.1-flash-lite tokens priced at Gemini 0.25/1.50 USD per 1M (recomputed; build had recorded 0.7058 at Claude prices)"
   }
 }
