@@ -1,0 +1,14 @@
+{
+  "wiki": {
+    "pages": 110,
+    "topics": 22,
+    "duplicates": 16,
+    "conflict_lines": 30,
+    "calls": 132,
+    "input_tokens": 306321,
+    "output_tokens": 134192,
+    "llm_seconds": 1051.9,
+    "cost_usd": 1.0521,
+    "note": "recomputed from the LLM cache: 110 fast page-notes calls + 22 strong topic calls of the build that wrote data/wiki; excludes smoke-test and failed/retried runs; placeholder prices"
+  }
+}
