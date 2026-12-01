@@ -142,16 +142,35 @@ def _anthropic(model: str, system: str, prompt: str, max_tokens: int) -> tuple[s
     # Sonnet/Haiku 5.5 think by default and thinking tokens count against max_tokens, so a small
     # cap (judge calls use 200-300) can cut the answer off. The floor applies to the request only;
     # the cache key keeps the caller's value, so cached answers stay valid.
-    body = {"model": model, "max_tokens": max(max_tokens, THINKING_FLOOR),
+    # Streamed (SSE): long answers (thinking + a full wiki article) can take over a minute, and a
+    # non-streamed request sends no bytes meanwhile, so idle connections were being dropped
+    # (RemoteDisconnected). With streaming, data flows continuously; timeout=120 is per read.
+    body = {"model": model, "max_tokens": max(max_tokens, THINKING_FLOOR), "stream": True,
             "system": system, "messages": [{"role": "user", "content": prompt}]}
     req = urllib.request.Request(
         base + "/v1/messages", data=json.dumps(body).encode(), method="POST",
         headers={"x-api-key": os.environ["ANTHROPIC_API_KEY"], "anthropic-version": "2023-06-01",
-                 "content-type": "application/json"})
+                 "content-type": "application/json", "accept": "text/event-stream"})
+    parts, tin, tout = [], 0, 0
     with urllib.request.urlopen(req, timeout=120) as resp:
-        data = json.loads(resp.read())
-    text = "".join(b.get("text", "") for b in data["content"] if b.get("type") == "text")
-    return text, data["usage"]["input_tokens"], data["usage"]["output_tokens"]
+        for raw in resp:
+            line = raw.decode("utf-8").strip()
+            if not line.startswith("data:"):
+                continue
+            event = json.loads(line[5:])
+            kind = event.get("type")
+            if kind == "message_start":
+                usage = event["message"].get("usage", {})
+                tin, tout = usage.get("input_tokens", 0), usage.get("output_tokens", 0)
+            elif kind == "content_block_delta" and event["delta"].get("type") == "text_delta":
+                parts.append(event["delta"]["text"])
+            elif kind == "message_delta":
+                usage = event.get("usage", {})
+                tin = usage.get("input_tokens") or tin
+                tout = usage.get("output_tokens", tout)
+            elif kind == "error":
+                raise RuntimeError(f"anthropic stream error: {event.get('error')}")
+    return "".join(parts), tin, tout
 
 
 def _bedrock(model: str, system: str, prompt: str, max_tokens: int) -> tuple[str, int, int]:
