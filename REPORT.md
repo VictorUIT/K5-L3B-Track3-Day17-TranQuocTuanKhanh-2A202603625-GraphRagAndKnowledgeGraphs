@@ -2,7 +2,7 @@
 
 > Sao chép tệp này thành `REPORT.md` ở gốc repo. Tối đa 4 trang. Mỗi nhận định nên dẫn về một con số hoặc một câu hỏi cụ thể (`q11`, `q14`…).
 
-**Họ tên:** … · **MSSV:** 2A202603625 · **Provider / model:** `LLM_PROVIDER=anthropic`, `MODEL_STRONG=claude-sonnet-5-5`, `MODEL_FAST=claude-haiku-5-5`
+**Họ tên:** Trần Quốc Tuấn Khanh · **MSSV:** 2A202603625 · **Provider / model:** `LLM_PROVIDER=anthropic`, `MODEL_STRONG=claude-sonnet-5-5`, `MODEL_FAST=claude-haiku-5-5`
 
 ## 0. Đọc repo (mục 0.1)
 
@@ -13,8 +13,8 @@
 ## 1. Khám phá corpus
 
 | Section | Số trang |
-|---|---|
-| … | … |
+| ------- | --------- |
+| …      | …        |
 
 Trang dài nhất / ngắn nhất: … · Số cặp gần trùng: … · Top symbol: …
 
@@ -24,23 +24,23 @@ Nhận xét (2–4 câu): đặc điểm nào làm chunk-level retrieval khó?
 
 Chỉ đo retrieval (BM25, không embedding), top-6 chunk như `flat_rag.answer`. Ô = recall@6 (hạng của chunk gold đầu tiên). Gold page bỏ tiền tố `graph-nexus-`.
 
-| Câu hỏi | Loại | Gold page | `fixed` top-6 có gold? | `heading` top-6 có gold? |
-|---|---|---|---|---|
-| q01 (đối chứng) | single_hop | integrations-webgl | 1.00 (#1) | 1.00 (#1) |
-| q06 | multi_hop | features-self-links, features-graph-centrality | 1.00 (#2) | 1.00 (#1) |
-| q07 | aggregation | features-graph-centrality | 1.00 (#1) | 1.00 (#2) |
-| q09 | cross_component | basics-map-mode, basics-combos | 0.50 (#2) | 0.50 (#1) |
-| q10 | cross_component | features-3d-view, basics-map-mode | 0.50 (#3) | 0.50 (#1) |
-| q11 | conflict | features-pdf-export, about-security, integrations-third-party-libraries | 0.67 (#2) | 1.00 (#1) |
-| q13 | single_hop | timeline-js-migration | 1.00 (#2) | 1.00 (#1) |
-| q18 | multi_hop | about-deprecation-process, installing-upgrading | 0.50 (#2) | 0.50 (#4) |
+| Câu hỏi          | Loại           | Gold page                                                               | `fixed` top-6 có gold? | `heading` top-6 có gold? |
+| ------------------ | --------------- | ----------------------------------------------------------------------- | ------------------------- | --------------------------- |
+| q01 (đối chứng) | single_hop      | integrations-webgl                                                      | 1.00 (#1)                 | 1.00 (#1)                   |
+| q06                | multi_hop       | features-self-links, features-graph-centrality                          | 1.00 (#2)                 | 1.00 (#1)                   |
+| q07                | aggregation     | features-graph-centrality                                               | 1.00 (#1)                 | 1.00 (#2)                   |
+| q09                | cross_component | basics-map-mode, basics-combos                                          | 0.50 (#2)                 | 0.50 (#1)                   |
+| q10                | cross_component | features-3d-view, basics-map-mode                                       | 0.50 (#3)                 | 0.50 (#1)                   |
+| q11                | conflict        | features-pdf-export, about-security, integrations-third-party-libraries | 0.67 (#2)                 | 1.00 (#1)                   |
+| q13                | single_hop      | timeline-js-migration                                                   | 1.00 (#2)                 | 1.00 (#1)                   |
+| q18                | multi_hop       | about-deprecation-process, installing-upgrading                         | 0.50 (#2)                 | 0.50 (#4)                   |
 
 Tổng trên 23 câu có gold (q24, q25 unanswerable bị loại); 16 câu còn lại cho kết quả giống hệt nhau ở cả hai chiến lược:
 
-| Chiến lược | Số chunk | Trung vị (ký tự) | hit@6 | recall@6 | MRR | Số trang khác nhau trong top-6 |
-|---|---:|---:|---:|---:|---:|---:|
-| `fixed` (1200, overlap 200) | 499 | 1200 | 1.00 | 0.92 | 0.86 | 3.7 |
-| `heading` (max 2000) | 811 | 388 | 1.00 | 0.93 | 0.95 | 3.4 |
+| Chiến lược                 | Số chunk | Trung vị (ký tự) | hit@6 | recall@6 |  MRR | Số trang khác nhau trong top-6 |
+| ----------------------------- | --------: | ------------------: | ----: | -------: | ---: | -------------------------------: |
+| `fixed` (1200, overlap 200) |       499 |                1200 |  1.00 |     0.92 | 0.86 |                              3.7 |
+| `heading` (max 2000)        |       811 |                 388 |  1.00 |     0.93 | 0.95 |                              3.4 |
 
 Vì sao breadcrumb và tokenizer tách `camelCase` giúp BM25?
 
@@ -54,13 +54,39 @@ Các câu cross_component dừng ở recall 0.50 trên cả hai chiến lược 
 
 ## 3. Agentic loop
 
+`max_steps=4`, judge trên `MODEL_FAST`, search ban đầu `k=4` chunk (flat dùng `k=6`). Số bước = số lần gọi judge.
+
 | Câu | Số bước | Chuỗi hành động | Dừng vì |
 |---|---|---|---|
-| (dừng ngay bước 1) | | | |
-| (phải `follow_links`) | | | |
-| q24 hoặc q25 | | | |
+| q01 (dừng ngay bước 1) | 1 | `answer` (`sufficient=True`) | Đủ: judge chọn `answer` |
+| q25 (phải `follow_links`) | 4 | `search(Svelte install graph-nexus)` → `search(Svelte integration graph-nexus)` → `follow_links(graph-nexus)` → `open_page(graph-nexus-installing-installing-graph-nexus)` | Hết bước, `sufficient=False`; trả lời "The documentation does not cover this." |
+| q24 | 4 | `search(commercial license price per developer seat)` → `search(Nexus license pricing seat)` → `search(Nexus commercial licence pricing plans)` → `search(Graph Nexus SDK pricing commercial license fee)` | Hết bước, `sufficient=False`; trả lời "The documentation does not cover this." |
+
+Chạy trên 8 câu (q01, q06, q09, q10, q11, q18, q24, q25): 6/8 dừng ngay bước 1; hành động được dùng: `search` 6, `open_page` 1, `follow_links` 1 (chỉ ở q25), `answer` 6.
 
 Agentic tốn thêm bao nhiêu lời gọi LLM / token so với flat?
+
+| Câu | Lời gọi flat → agentic | Token vào flat → agentic (strong + fast) | Context tokens flat → agentic | Trang gold flat → agentic | USD flat → agentic |
+|---|---|---|---|---|---|
+| q01 | 1 → 2 | 915 → 636 + 819 | 451 → 266 | 1/1 → 1/1 | 0.0041 → 0.0044 |
+| q06 | 1 → 2 | 1623 → 1267 + 1450 | 1042 → 820 | 2/2 → 2/2 | 0.0049 → 0.0043 |
+| q09 | 1 → 2 | 2999 → 1544 + 1727 | 1779 → 894 | 1/2 → 1/2 | 0.0082 → 0.0049 |
+| q10 | 1 → 2 | 1742 → 1023 + 1206 | 952 → 523 | 1/2 → 1/2 | 0.0043 → 0.0032 |
+| q11 | 1 → 2 | 1397 → 1020 + 1203 | 875 → 594 | 3/3 → 2/3 | 0.0052 → 0.0040 |
+| q18 | 1 → 2 | 1254 → 962 + 1145 | 809 → 585 | 1/2 → 1/2 | 0.0070 → 0.0059 |
+| q24 | 1 → 5 | 1444 → 2394 + 7432 | 816 → 1423 | – | 0.0030 → 0.0059 |
+| q25 | 1 → 5 | 1204 → 4114 + 6728 | 670 → 2314 | – | 0.0035 → 0.0108 |
+| **TB** | **1.0 → 2.8** | **1572 → 1620 + 2714** | **924 → 927** | | **0.0050 → 0.0054** |
+
+Độ trễ LLM trung bình: flat 2.0 s, agentic 4.6 s. USD tính theo giá placeholder trong `.env.example` (strong 2/10, fast 0.10/0.50 USD mỗi 1M token vào/ra), chưa phải giá thật của model.
+
+Trên mẫu 8 câu, 1.8 lời gọi thêm trung bình và độ trễ 4.6s (so với 2.0s của flat) không đổi lại thêm trang gold nào: agentic chưa lần nào vượt flat về số trang gold, ở q11 còn giảm từ 3/3 xuống 2/3 do k=4 ban đầu bỏ lỡ features-pdf-export, còn ở hai câu unanswerable (q24, q25) câu trả lời vẫn giống hệt flat dù tốn thêm chi phí và ngữ cảnh. Tuy vậy, việc judge gán sufficient=False ở q24 và q25 khớp đúng với câu hỏi không có đáp án—tín hiệu cho selective generation—dù mới dựa trên 2 câu và ở cả hai flat cũng đã tự từ chối đúng nên chưa tạo khác biệt thực tế trên mẫu này.
+
+Ở q09 và q10, judge đánh giá đủ ngữ cảnh dù mới có 1/2 trang gold; kiểm tra expected cho thấy cả hai yêu cầu (q09: đóng combo, mở lại, không mở được trong map mode; q10: map luôn 2D, view3d bị bỏ qua) đều nằm gọn trên một trang gold và đã được câu trả lời bao phủ hết, nên kết luận sufficient=True của judge là hợp lý. Riêng q25 là trường hợp duy nhất gọi follow_links(graph-nexus), cho thấy judge chỉ tìm đến follow_links khi các lượt search trước đó chưa giải quyết được câu hỏi.
+
+Ở q11, dù flat đạt recall 3/3 theo trang nhưng câu trả lời vẫn không chỉ ra mâu thuẫn như yêu cầu của expected—mà còn khẳng định "This does not conflict"—vì chỉ lấy được chunk pdf-export#0 (Introduction) mà thiếu section chứa ý không cần phụ thuộc/writer tích hợp sẵn; phía agentic cũng trượt q11 vì không lấy được trang pdf-export, nên cả hai hệ đều không đạt câu trả lời mong đợi vì hai nguyên nhân khác nhau. Đây là ví dụ rõ cho "recall cao mà vẫn sai" và giới hạn của việc đo recall theo trang thay vì cấp chunk ở mục 7.
+
+Đánh giá chỉ dựa trên mẫu 8 câu (mỗi câu chạy một lần), dùng chi phí USD theo giá placeholder, câu trả lời mới được kiểm tra bằng tay trên vài câu và chưa chấm accuracy bằng judge (Part 7).
 
 ## 4. Compiled wiki
 
@@ -70,8 +96,8 @@ Agentic tốn thêm bao nhiêu lời gọi LLM / token so với flat?
 ## 5. Knowledge graph
 
 | Loại node / quan hệ | Số lượng | Lớp |
-|---|---|---|
-| … | … | … |
+| --------------------- | ----------- | ---- |
+| …                    | …          | …   |
 
 - Tỉ lệ triple bị loại: sai ontology …%, sai evidence …%.
 - 3 triple hữu ích nhất: …
@@ -87,7 +113,7 @@ Agentic tốn thêm bao nhiêu lời gọi LLM / token so với flat?
 Dán bảng chính từ `out/benchmark.md`:
 
 | system | accuracy | gold-page recall | latency (s) | LLM calls | tokens in / out | cost / q (USD) | errors |
-|---|---|---|---|---|---|---|---|
+| ------ | -------- | ---------------- | ----------- | --------- | --------------- | -------------- | ------ |
 
 1. Hệ thống thắng ở từng loại câu, và vì sao (1–2 câu cụ thể làm dẫn chứng): …
 2. Recall có giải thích được accuracy không? Trường hợp recall cao mà vẫn sai: …
