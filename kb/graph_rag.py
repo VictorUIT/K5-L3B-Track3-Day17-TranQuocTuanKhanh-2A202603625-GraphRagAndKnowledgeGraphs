@@ -37,6 +37,15 @@ def _label(g, n: str) -> str:
 
 
 # --------------------------------------------------------------------------- seeds
+def _has_phrase_match(haystack: str, needle: str) -> bool:
+    if not needle:
+        return False
+    parts = needle.split()
+    if len(parts) == 1 and len(needle) < 4:
+        return False
+    pattern = r"(?<![a-z0-9_])" + r"\s+".join(re.escape(w) for w in parts) + r"(?![a-z0-9_])"
+    return re.search(pattern, haystack) is not None
+
 def seeds(question: str, g=None, k_pages: int = 3) -> list[str]:
     """Return seed node ids for the question, most specific first, no duplicates:
       1. every Symbol / Entity node whose canonical label occurs in the question
@@ -45,7 +54,39 @@ def seeds(question: str, g=None, k_pages: int = 3) -> list[str]:
     """
     g = g or graph()
     # Part 6 — TODO: label match in the question + BM25 page seeds
-    raise NotImplementedError("TODO(Part 6): label match in the question + BM25 page seeds")
+    g = g or graph()
+    q_norm = re.sub(r"\s+", " ", question.lower()).strip()
+
+    matched: list[tuple[int, str]] = []
+    for n, d in g.nodes(data=True):
+        ntype = d.get("type")
+        if ntype != "Symbol" and not n.startswith("ent:"):
+            continue
+        c_label = canon(d.get("label", ""))
+        if _has_phrase_match(q_norm, c_label):
+            matched.append((-len(c_label), n))
+
+    matched.sort(key=lambda item: (item[0], item[1]))
+
+    result: list[str] = []
+    seen: set[str] = set()
+
+    for _, nid in matched:
+        if nid in g and nid not in seen:
+            seen.add(nid)
+            result.append(nid)
+
+    retriever = get_retriever()
+    for ch in retriever.search(question, k_pages):
+        slug = ch.get("slug")
+        if not slug:
+            continue
+        pid = f"page:{slug}"
+        if pid in g and pid not in seen:
+            seen.add(pid)
+            result.append(pid)
+
+    return result
 
 
 # --------------------------------------------------------------------------- expand
@@ -56,7 +97,40 @@ def expand(g, start: list[str], hops: int = 2) -> tuple[set[str], list[tuple]]:
     (seeds are always expanded). Returns (visited nodes, list of traversed edges as
     (u, v, data) tuples, each edge once)."""
     # Part 6 — TODO: BFS over in+out edges with relation filter and hub cut-off
-    raise NotImplementedError("TODO(Part 6): BFS over in+out edges with relation filter and hub cut-off")
+    visited: set[str] = set()
+    queue: deque[tuple[str, int]] = deque()
+
+    for s in start:
+        if s in g and s not in visited:
+            visited.add(s)
+            queue.append((s, 0))
+
+    traversed: list[tuple] = []
+    seen_edges: set[tuple[str, str, str, str]] = set()
+
+    while queue:
+        node, depth = queue.popleft()
+        if depth >= hops:
+            continue
+        if depth > 0 and g.degree(node) > HUB_DEGREE:
+            continue
+
+        incident = list(g.out_edges(node, keys=True, data=True)) + list(
+            g.in_edges(node, keys=True, data=True)
+        )
+        for u, v, k, d in incident:
+            if d.get("relation") in SKIP_RELATIONS:
+                continue
+            ekey = (u, v, str(k), str(d.get("relation", "")))
+            if ekey not in seen_edges:
+                seen_edges.add(ekey)
+                traversed.append((u, v, d))
+            for nxt in (u, v):
+                if nxt not in visited:
+                    visited.add(nxt)
+                    queue.append((nxt, depth + 1))
+
+    return visited, traversed
 
 
 # --------------------------------------------------------------------------- textualize
@@ -78,8 +152,110 @@ def textualize(g, question: str, nodes: set[str], edges: list[tuple]) -> tuple[s
       Format passages as "[slug] text" so generate() can cite them.
     """
     # Part 6 — TODO: rank + format facts, then attach one passage per top page
-    raise NotImplementedError("TODO(Part 6): rank + format facts, then attach one passage per top page")
+    q_tokens = set(tokenize(question))
+    allowed_rels = {"RELATED", "LINKS_TO", "MENTIONS"}
 
+    candidate_edges: list[tuple] = []
+    seen_pairs: set[tuple[str, str, str, str]] = set()
+    for u, v, d in edges:
+        layer = d.get("layer")
+        rel = d.get("relation", "")
+        if layer == "llm" or rel in allowed_rels:
+            sig = (u, v, rel, str(d.get("source", "")))
+            if sig not in seen_pairs:
+                seen_pairs.add(sig)
+                candidate_edges.append((u, v, d))
+
+    candidate_edges.sort(
+        key=lambda item: (-_edge_score(item[2], q_tokens, g, item[0], item[1]), item[0], item[1])
+    )
+    kept_edges = candidate_edges[:MAX_FACTS]
+
+    fact_lines: list[str] = []
+    page_fact_counts: dict[str, int] = {}
+
+    def _bump_page(slug: str | None) -> None:
+        if slug:
+            page_fact_counts[slug] = page_fact_counts.get(slug, 0) + 1
+
+    for u, v, d in kept_edges:
+        rel = d.get("relation", "")
+        h_lbl = _label(g, u)
+        t_lbl = _label(g, v)
+        src = d.get("source")
+
+        if not src:
+            if isinstance(u, str) and u.startswith("page:"):
+                src = u.removeprefix("page:")
+            elif isinstance(v, str) and v.startswith("page:"):
+                src = v.removeprefix("page:")
+
+        if d.get("layer") == "llm":
+            ev = str(d.get("evidence") or "").replace('"', "'").strip()
+            src_tag = f"[{src}]" if src else ""
+            ev_tag = f' "{ev}"' if ev else ""
+            fact_lines.append(f"{h_lbl} -[{rel}]-> {t_lbl}   {src_tag}{ev_tag}".rstrip())
+            _bump_page(src)
+        else:
+            src_tag = f"[{src}]" if src else ""
+            fact_lines.append(f"{h_lbl} -[{rel}]-> {t_lbl}   {src_tag}".rstrip())
+            if rel == "LINKS_TO":
+                _bump_page(src)
+                if isinstance(v, str) and v.startswith("page:"):
+                    _bump_page(v.removeprefix("page:"))
+            else:
+                _bump_page(src)
+
+    reached_slugs = {
+        n.removeprefix("page:")
+        for n in nodes
+        if isinstance(n, str) and n.startswith("page:")
+    }
+    for slug in reached_slugs:
+        page_fact_counts.setdefault(slug, 0)
+
+    retriever = get_retriever()
+    # BM25 seed pages (same query and k as seeds()) go first: ranking by fact count alone let
+    # hub pages full of RELATED/LINKS_TO edges push the best text match out of the top MAX_PAGES
+    # (q13 lost timeline-js-migration, q11 lost integrations-third-party-libraries).
+    seed_slugs = [s for s in dict.fromkeys(c["slug"] for c in retriever.search(question, 3))
+                  if s in reached_slugs]
+    by_facts = sorted(
+        (s for s in reached_slugs if s not in seed_slugs),
+        key=lambda s: (-page_fact_counts.get(s, 0), s),
+    )
+    ranked_slugs = (seed_slugs + by_facts)[:MAX_PAGES]
+
+    all_chunks = getattr(retriever, "chunks", None) or []
+    q_tok_list = tokenize(question)
+
+    passage_lines: list[str] = []
+    used_pages: list[str] = []
+
+    for slug in ranked_slugs:
+        page_chunks = [c for c in all_chunks if c.get("slug") == slug]
+        best_chunk = None
+        if page_chunks:
+            best_chunk = max(
+                page_chunks,
+                key=lambda c: sum(1 for tok in q_tok_list if tok in set(tokenize(c.get("text", "")))),
+            )
+        else:
+            hits = [c for c in retriever.search(question, 20) if c.get("slug") == slug]
+            if hits:
+                best_chunk = hits[0]
+
+        if best_chunk and best_chunk.get("text"):
+            passage_lines.append(f"[{slug}] {best_chunk['text'].strip()}")
+            used_pages.append(slug)
+
+    sections: list[str] = []
+    if fact_lines:
+        sections.append("Graph facts:\n" + "\n".join(fact_lines))
+    if passage_lines:
+        sections.append("Page passages:\n" + "\n\n".join(passage_lines))
+
+    return "\n\n".join(sections), used_pages
 
 # --------------------------------------------------------------------------- answer
 def answer(question: str, hops: int = 2, hybrid: bool = False) -> dict:
