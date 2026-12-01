@@ -230,18 +230,86 @@ Về HUB_DEGREE=40, khi bỏ cắt trên 23 câu có gold, subgraph phình gần
 
 Dán bảng chính từ `out/benchmark.md`:
 
+25 câu, 6 hệ, một lượt chạy; generator và judge đều là `gemini-3.1-flash-lite` (qua endpoint tương thích OpenAI), giá 0.25 / 1.50 USD mỗi 1M token vào/ra ghi theo từng dòng; chi phí judge không tính. 150/150 lượt chạy, 0 lỗi.
+
 | system | accuracy | gold-page recall | latency (s) | LLM calls | tokens in / out | cost / q (USD) | errors |
-| ------ | -------- | ---------------- | ----------- | --------- | --------------- | -------------- | ------ |
+|---|---|---|---|---|---|---|---|
+| closed_book | 28% | 0% | 1.34 | 1.0 | 41 / 98 | 0.0002 | 0 |
+| flat | 96% | 93% | 1.16 | 1.0 | 1051 / 72 | 0.0004 | 0 |
+| agentic | 96% | 92% | 2.15 | 2.3 | 2076 / 135 | 0.0007 | 0 |
+| wiki | 92% | 98% | 0.99 | 1.0 | 2320 / 69 | 0.0007 | 0 |
+| graph | 84% | 96% | 0.99 | 1.0 | 2593 / 54 | 0.0007 | 0 |
+| hybrid | 88% | 98% | 0.97 | 1.0 | 2638 / 57 | 0.0007 | 0 |
 
-1. Hệ thống thắng ở từng loại câu, và vì sao (1–2 câu cụ thể làm dẫn chứng): …
-2. Recall có giải thích được accuracy không? Trường hợp recall cao mà vẫn sai: …
-3. Điểm hoà vốn của wiki / graph (cách tính và kết quả): …
-4. Kiểm tra tay 5 câu: đồng ý với judge …/5. Thiên lệch có thể có khi judge cùng model với generator: …
+Accuracy theo loại câu:
 
-Giới hạn của kết quả (cỡ mẫu, số lần chạy, giá token có thật hay placeholder): …
+| type | closed_book | flat | agentic | wiki | graph | hybrid |
+|---|---|---|---|---|---|---|
+| aggregation (n=2) | 0% | 75% | 75% | 100% | 75% | 75% |
+| conflict (n=1) | 0% | 50% | 50% | 100% | 50% | 50% |
+| cross_component (n=3) | 33% | 100% | 100% | 83% | 83% | 83% |
+| multi_hop (n=4) | 25% | 100% | 100% | 100% | 75% | 100% |
+| single_hop (n=13) | 38% | 100% | 100% | 88% | 88% | 88% |
+| unanswerable (n=2) | 0% | 100% | 100% | 100% | 100% | 100% |
+
+Các câu mà các hệ có retrieval không cùng điểm (điểm từng câu đầy đủ ở `out/benchmark.md`):
+
+| id | type | flat | agentic | wiki | graph | hybrid |
+|---|---|---|---|---|---|---|
+| q07 | aggregation | 0.5 | 0.5 | 1.0 | 0.5 | 0.5 |
+| q09 | cross_component | 1.0 | 1.0 | 0.5 | 0.5 | 0.5 |
+| q11 | conflict | 0.5 | 0.5 | 1.0 | 0.5 | 0.5 |
+| q12 | single_hop | 1.0 | 1.0 | 0.5 | 0.5 | 0.5 |
+| q13 | single_hop | 1.0 | 1.0 | 0.5 | 0.5 | 0.5 |
+| q16 | single_hop | 1.0 | 1.0 | 0.5 | 1.0 | 1.0 |
+| q18 | multi_hop | 1.0 | 1.0 | 1.0 | 0.0 | 1.0 |
+| q19 | single_hop | 1.0 | 1.0 | 1.0 | 0.5 | 0.5 |
+
+Khoảng tin cậy 95% bằng bootstrap (lấy mẫu lại 25 câu có hoàn lại 1000 lần, seed 0; `scratch_part7.py`):
+
+| So sánh | Hiệu accuracy (điểm %) | 95% CI | Chứa 0? |
+|---|---:|---|---|
+| agentic − flat | +0.0 | [+0.0, +0.0] | có (điểm giống hệt trên 25 câu) |
+| wiki − flat | −4.0 | [−14.0, +6.0] | có |
+| graph − flat | −12.0 | [−22.0, −4.0] | không |
+| hybrid − flat | −8.0 | [−16.0, −2.0] | không |
+| hybrid − graph | +4.0 | [+0.0, +12.0] | có |
+| wiki − graph | +8.0 | [−2.0, +20.0] | có |
+| flat − closed_book | +68.0 | [+54.0, +82.0] | không |
+
+Nhóm multi_hop + cross_component + conflict (8 câu, điều kiện bonus): flat 94%, hybrid 88%, graph 75%; graph − flat −18.8 điểm % (95% CI [−43.8, +0.0]), hybrid − flat −6.2 (CI [−18.8, +0.0]) — không đạt ngưỡng +15.
+
+Chi phí theo câu và hoà vốn so với flat (`scratch_part7.py`):
+
+| system | accuracy | cost/q (USD) | tokens/q (vào+ra) | chi phí index (USD) | tiết kiệm/q so với flat (USD) | hoà vốn |
+|---|---:|---:|---:|---:|---:|---|
+| flat | 96% | 0.00037 | 1123 | 0 | 0 | – |
+| agentic | 96% | 0.00072 | 2210 | 0 | −0.00035 | – |
+| wiki | 92% | 0.00068 | 2388 | 1.0521 (giá Claude) | −0.00031 | không bao giờ (tốn hơn flat mỗi câu) |
+| graph | 84% | 0.00073 | 2647 | 0.0997 | −0.00036 | không bao giờ (tốn hơn flat mỗi câu) |
+| hybrid | 88% | 0.00075 | 2695 | 0.0997 (dùng chung graph) | −0.00038 | không bao giờ (tốn hơn flat mỗi câu) |
+
+Chi phí index quy ra số câu flat: wiki ≈ 2 844 câu (giá Claude) hoặc ≈ 751 câu nếu cùng token tính theo giá Gemini (0.2779 USD); graph ≈ 269 câu.
+
+Độ dài câu trả lời theo điểm judge (150 câu trả lời):
+
+| Điểm judge | Số câu trả lời | Số từ TB | Số từ trung vị |
+|---|---:|---:|---:|
+| 0 | 16 | 53 | 42 |
+| 0.5 | 26 | 47 | 39 |
+| 1 | 108 | 32 | 27 |
+
+Số từ TB theo hệ: closed_book 62, flat 35, agentic 32, wiki 34, graph 27, hybrid 30.
+
+1. Hệ thống thắng ở từng loại câu, và vì sao (1–2 câu cụ thể làm dẫn chứng): Theo loại câu, wiki thắng aggregation (100% so với 75% của mọi hệ khác; q07) và conflict (100% so với 50%; q11); flat và agentic đạt 100% ở single_hop và cross_component; multi_hop hoà giữa flat, agentic, wiki và hybrid (100%), graph 75% do q18 (0 điểm, recall 0); unanswerable mọi hệ có retrieval đều đạt 100%. Trên tổng thể 25 câu, flat và agentic có điểm giống hệt nhau (agentic - flat = +0.0, 95% CI [0, 0]), và trên nhóm bonus 8 câu (multi_hop, cross_component, conflict), flat dẫn đầu với 94%, vượt hybrid (88%) và graph (75%), nên không đạt ngưỡng bonus yêu cầu graph hoặc hybrid hơn flat ít nhất 15 điểm. Khoảng tin cậy bootstrap 95% (1.000 lần lấy mẫu lại) cho thấy graph - flat (-12.0, CI [-22, -4]) và hybrid - flat (-8.0, CI [-16, -2]) đều kém hơn flat có ý nghĩa thống kê trên mẫu này, còn wiki - flat (-4.0, CI [-14, +6]) và wiki - graph (+8.0, CI [-2, +20]) chưa tách biệt rõ vì chứa 0. Lý do chính là flat đưa trực tiếp các đoạn tài liệu sát câu hỏi nhất vào ngữ cảnh gọn, trong khi graph dễ bị loãng bởi các cạnh cấu trúc/quan hệ yếu hoặc thiếu vế phủ định (như ở q11 về PDF export).
+2. Recall có giải thích được accuracy không? Trường hợp recall cao mà vẫn sai: Không đủ để giải thích trọn vẹn accuracy. Wiki và hybrid có recall cao nhất (98%) nhưng accuracy (92%, 88%) thấp hơn flat (recall 93%, accuracy 96%); ngược lại ở q18, graph có recall 0 và điểm 0, khớp nhau. Độ phủ trang cao chỉ cho biết tài liệu liên quan có xuất hiện trong ngữ cảnh, nhưng câu trả lời vẫn có thể mất điểm nếu thiếu chi tiết cụ thể trong đoạn văn/triple hoặc không nêu đủ hai vế của mâu thuẫn. Điển hình là ở q11, dù đạt đủ trang gold liên quan đến PDF export, câu trả lời vẫn chỉ khẳng định một chiều về PDFKit thay vì chỉ ra sự đối lập với việc có writer tích hợp sẵn.
+3. Điểm hoà vốn của wiki / graph (cách tính và kết quả): Nếu tính theo cách "tiết kiệm chi phí mỗi câu hỏi", cả wiki, graph và hybrid đều không bao giờ hoà vốn vì chi phí trung bình mỗi câu cao hơn flat ($0.0007 so với $0.0004) do ngữ cảnh dài gấp khoảng 2–2,4 lần. Nếu quy chi phí xây dựng index ban đầu ra số câu flat tương đương để đánh đổi, wiki tương đương khoảng 2.844 câu theo giá Claude (hoặc 751 câu nếu tính lại theo giá Gemini $0.28), còn graph tương đương khoảng 269 câu.
+4. Kiểm tra tay 5 câu: đồng ý với judge **[TODO: tự chấm 5 cặp trong out/judge_check.md rồi điền x/5]**/5. Thiên lệch có thể có khi judge cùng model với generator: Trong các ca đáng chú ý, q09 · wiki được 0.5 điểm do judge nhận xét câu trả lời nói "tài liệu không giải thích", q13 · graph được 0.5 điểm vì nêu đúng lens thay closed groups nhưng thiếu danh sách API bị xoá (dù triple đảo chiều ở mục 5 không làm câu trả lời đảo chiều theo), còn q24 · closed_book bị 0 điểm do tự bịa "không có bản thương mại". Về độ dài, câu 1.0 điểm ngắn hơn trung bình (32 từ) so với câu 0 điểm (53 từ), và closed_book dài nhất (62 từ) nhưng sai nhiều nhất—trên tập này không thấy dấu hiệu judge thiên vị câu dài, dù so sánh này bị nhiễu vì closed_book vừa dài vừa sai. Tuy nhiên, khi judge và generator dùng chung một model, vẫn có thể tồn tại thiên lệch đánh giá cùng văn phong/cách lập luận hoặc bỏ sót lỗi tinh vi mà chính họ dễ mắc; vì judge cùng model với mọi hệ, thiên lệch này có thể đẩy điểm tuyệt đối lên nhưng ít ảnh hưởng tới thứ hạng giữa các hệ.
+
+Giới hạn của kết quả (cỡ mẫu, số lần chạy, giá token có thật hay placeholder): Đánh giá dựa trên bộ 25 câu hỏi, mỗi câu chạy 1 lần cho từng hệ thống; nhóm conflict chỉ có 1 câu và aggregation 2 câu. Giá token đều là giá thật nhưng thuộc hai bảng giá khác nhau: benchmark và graph tính theo giá gemini-3.1-flash-lite ($0.25 / 1M input, $1.50 / 1M output; chi phí index graph $0.0997, lúc build đã ghi nhầm $0.71 theo giá Claude), còn wiki ($1.05) và các số ở mục 3 tính theo giá niêm yết Claude vì được chạy bằng Claude. Các phần dùng model khác nhau (mục 3 và wiki: Claude; graph và benchmark: Gemini), judge cùng model với generator, và lối tắt ABSTAIN chấm 1 điểm mà không đọc phần còn lại của câu trả lời.
 
 ## 8. Khuyến nghị
 
-> *"Với một bộ tài liệu SDK thật của công ty, tôi sẽ chọn … vì …"*
+> *"Với một bộ tài liệu SDK thật của công ty, tôi sẽ chọn flat RAG làm baseline mặc định (kết hợp quy trình kiểm soát mâu thuẫn tài liệu riêng biệt ở bước biên soạn/kiểm duyệt), vì trên 25 câu benchmark nó đồng hạng cao nhất với agentic (96%)—đặc biệt 94% trên nhóm câu hỏi khó/bonus—với độ dài ngữ cảnh gọn và chi phí thấp nhất trong các hệ có retrieval ($0.0004/câu), trong khi wiki, graph và hybrid không bao giờ hoà vốn nếu chỉ kỳ vọng tiết kiệm chi phí từng câu so với flat."*
 
-(3–5 câu, dựa trên số liệu ở mục 7.)
+Flat vẫn thua wiki ở nhóm conflict và aggregation (q11, q07), và chính wiki đã phát hiện mâu thuẫn PDF ngay ở bước index (mục 4), nên bước kiểm soát mâu thuẫn ở trên có thể dùng chính cơ chế lint của wiki. Trong triển khai thực tế, chỉ nên cân nhắc graph hoặc hybrid cho các bài toán truy vết quan hệ phụ thuộc/xung đột rõ ràng sau khi đã bổ sung quan hệ phủ định, chuẩn hoá thực thể tốt hơn và kiểm chứng vượt flat ít nhất 15 điểm trên tập câu hỏi đặc thù của sản phẩm.
