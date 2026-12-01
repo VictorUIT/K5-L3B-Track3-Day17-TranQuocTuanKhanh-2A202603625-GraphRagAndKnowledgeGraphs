@@ -7,8 +7,24 @@
 ## 0. Đọc repo (mục 0.1)
 
 1. Vì sao benchmark công bằng giữa các hệ thống? Token của các thread song song được cộng vào đâu?
+
+   **Tính công bằng:** Mọi hệ thống (closed_book, flat, agentic, wiki, graph, hybrid) đều gọi LLM qua cùng một hàm `llm.chat()` — docstring của `kb/llm.py` nêu: "same client, same model, same max_tokens. Only the *context* changes" — và đều sinh câu trả lời bằng cùng `generate()` (cùng `ANSWER_SYSTEM`, cùng `MODEL_STRONG`), trên cùng tập câu hỏi (`questions.json`), chấm bằng cùng judge (token/chi phí của judge bị loại khỏi số liệu của hệ thống trong `run_one`). Cache trả lại cả độ trễ gốc khi trúng cache, nên chạy lại vẫn so sánh được latency. Chi phí xây index được ghi riêng (`out/index_costs.json`) thay vì trộn vào chi phí từng câu.
+
+   **Token của các thread song song:** bộ đếm `llm.usage()` là riêng cho từng thread (`threading.local`). Trong `llm.imap` / `llm.pmap`, mỗi worker `reset_usage()` khi bắt đầu, rồi khi xong cộng bộ đếm của mình vào bộ đếm của thread cha bằng `_merge(parent, child)` dưới khoá `_lock` ("Token usage of the workers is added to the caller's counter"). Song song xuất hiện khi build wiki/graph (`pmap`, `imap`) và khi benchmark chạy mỗi câu trên một thread; nhờ bộ đếm riêng theo thread, `run_one` chỉ thu token của đúng (system, câu hỏi) đó (`reset_usage()` trước và sau khi chạy hệ thống) rồi ghi vào `out/bench_results.jsonl`.
+
 2. Metadata của một trang trong `data/raw/`; `prev/next`, `links`, `symbols` dùng ở phần nào?
+
+   Mỗi file trong `data/raw/` có phần front-matter `url, title, section, prev, next, links, symbols`, sau đó là markdown; `slug` lấy từ tên file. Ví dụ `graph-nexus-features-pdf-export.md`: `section: features`, `prev: graph-nexus-features-node-and-combo-styling`, `next: graph-nexus-features-right-to-left-text`, `links: graph-nexus-api, graph-nexus-best-practices-cross-origin-images-cors, graph-nexus-features-chart-export`, `symbols: Chart.export`. `symbols` được lấy từ các anchor link tới trang API (`api.html#Chart_expand` → `Chart.expand`).
+
+   - `prev / next`: biểu diễn thứ tự tuyến tính giữa các trang. `next` thành cạnh `NEXT` trong lớp deterministic (Part 5) và được tool `follow_links` của agentic (Part 3) đưa thêm trang kế tiếp; `prev` không tạo cạnh. `NEXT` nằm trong `SKIP_RELATIONS` nên GraphRAG (Part 6) không đi theo nó.
+   - `links`: liên kết tham chiếu chéo sang trang khác, thành cạnh `LINKS_TO` (Part 5) và là danh sách mà tool `follow_links` (Part 3) trả về.
+   - `symbols`: các API (class/method) mà trang nhắc tới, thành node `Symbol` cùng cạnh `MENTIONS` và `MEMBER_OF` trong lớp deterministic (Part 5), làm điểm neo để khớp seed trong câu hỏi (Part 6), và dùng để thống kê symbol phổ biến (Part 1).
+
 3. Các loại câu hỏi trong `questions.json`; loại nào bạn đoán flat RAG sẽ thua (ghi lại để đối chiếu ở mục 7)?
+
+   `questions.json` có 25 câu thuộc 6 loại: single_hop 13 (tra cứu trực tiếp một trang), multi_hop 4 và cross_component 3 (nối nhiều trang/thành phần), aggregation 2 (tổng hợp nhiều mục), unanswerable 2 (nằm ngoài tài liệu), conflict 1 (các trang mâu thuẫn nhau).
+
+   Dự đoán trước khi đối chiếu mục 7: loại câu khiến flat RAG dễ hụt hơn các hệ có cấu trúc hoặc suy luận nhiều bước là multi_hop / cross_component (khi cần nối nhiều mảnh thông tin rải rác ở nhiều trang mà top-k chunk đơn lẻ không gom đủ) hoặc conflict (khi các đoạn đối lập nằm ở các trang khác nhau và top-k chỉ kéo về một phía). Kết quả thực tế ở mục 7: flat đạt 100% ở multi_hop và cross_component, và chỉ thua wiki ở conflict (q11) và aggregation (q07).
 
 ## 1. Khám phá corpus
 
