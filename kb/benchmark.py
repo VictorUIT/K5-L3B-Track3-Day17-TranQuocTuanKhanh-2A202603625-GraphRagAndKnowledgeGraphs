@@ -44,7 +44,11 @@ def page_recall(pages: list[str], gold: list[str]) -> float | None:
     """Fraction of gold pages that appear in `pages`. None when there are no gold pages
     (unanswerable questions), so they do not distort the average."""
     # Part 7 — TODO: recall over gold pages, None for empty gold
-    raise NotImplementedError("TODO(Part 7): recall over gold pages, None for empty gold")
+    if not gold:
+        return None
+    gold_set = set(gold)
+    found_set = set(pages or [])
+    return sum(1 for g in gold_set if g in found_set) / len(gold_set)
 
 
 JUDGE_SYSTEM = """You grade answers about a software SDK against a reference answer.
@@ -59,13 +63,64 @@ Special cases:
   the contradiction; an answer that confidently picks one side scores 0.5.
 Ignore citation format and wording."""
 
+import re
+
+
+def _parse_judge_json(raw: str) -> dict:
+    text = raw.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.I)
+        text = re.sub(r"\s*```$", "", text)
+    start, end = text.find("{"), text.rfind("}")
+    if start != -1 and end != -1 and end >= start:
+        try:
+            obj = json.loads(text[start : end + 1])
+            if isinstance(obj, dict):
+                return obj
+        except json.JSONDecodeError:
+            pass
+    return {}
+
+
+def _clamp_score(val: object) -> float:
+    allowed = (0.0, 0.5, 1.0)
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return 0.0
+    return min(allowed, key=lambda x: (abs(x - num), x))
 
 def judge(q: dict, answer: str) -> dict:
     """LLM-as-judge on the strong tier. Returns {"score": float in {0, 0.5, 1}, "reason": str}.
     Shortcut without an LLM call: for an unanswerable question, an answer containing ABSTAIN
     scores 1. Clamp anything unexpected to the nearest allowed value."""
     # Part 7 — TODO: abstention shortcut, prompt, parse, clamp
-    raise NotImplementedError("TODO(Part 7): abstention shortcut, prompt, parse, clamp")
+    ans_text = (answer or "").strip()
+    is_unanswerable = q.get("type") == "unanswerable" or not q.get("gold_pages")
+    if is_unanswerable and ABSTAIN.lower() in ans_text.lower():
+        return {"score": 1.0, "reason": "Abstained when documentation does not cover the question."}
+
+    ref = (
+        q.get("expected")
+        or q.get("reference")
+        or q.get("reference_answer")
+        or q.get("answer")
+        or ""
+    )
+    user_prompt = (
+        f"Question ({q.get('type', 'unknown')}): {q.get('question', '')}\n\n"
+        f"Reference answer:\n{ref}\n\n"
+        f"Candidate answer:\n{ans_text}"
+    )
+    raw_str = llm.chat(user_prompt, system=JUDGE_SYSTEM, tier="strong")
+    parsed = _parse_judge_json(raw_str)
+
+    score = _clamp_score(parsed.get("score"))
+    reason = str(parsed.get("reason") or "").strip()
+    if not reason:
+        reason = raw_str.strip()[:200] or "No reason returned."
+
+    return {"score": score, "reason": reason}
 
 
 # --------------------------------------------------------------------------- run
