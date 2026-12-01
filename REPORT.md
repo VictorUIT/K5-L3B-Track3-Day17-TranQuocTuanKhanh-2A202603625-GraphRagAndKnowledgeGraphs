@@ -55,6 +55,8 @@
 
 Nhận xét (2–4 câu): đặc điểm nào làm chunk-level retrieval khó?
 
+Corpus trùng lặp mạnh: 16 cặp trang gần trùng (Jaccard ≥ 0.5), 15 cặp là `timeline-js-*` ↔ `timeline-react-*`, và hai section này chiếm 45/110 trang, nên các chunk gần giống nhau dễ chiếm chỗ trong top-k (q13 ở mục 2: chunk của `timeline-react-migration` chen vào top-6). Chunk-level retrieval cũng dễ gặp khó khi thông tin cần thiết bị cắt nhỏ rải rác qua nhiều chunk hoặc nhiều trang khác nhau (như câu hỏi multi_hop / cross_component), khiến top-k đoạn rời rạc không gom đủ bức tranh toàn cảnh — ở mục 2, q09 và q10 chỉ đạt recall@6 0.50 vì trang gold thứ hai không vào top-6, dù khó khăn ở mức retrieval này không nhất thiết làm sai câu trả lời (flat vẫn đạt 100% ở hai loại câu này ở mục 7). Ngoài ra, sự lệch từ vựng giữa câu hỏi và nguyên văn tài liệu (như ở q11 khi câu hỏi dùng từ "require / third-party / library" còn tài liệu viết "None… built into Nexus…") dễ làm điểm khớp từ khóa/BM25 sát nút và đẩy nhầm đoạn ít liên quan lên trên. Khi tài liệu có mâu thuẫn giữa các trang hoặc phần nội dung, việc xếp hạng chunk theo độ tương đồng cục bộ cũng dễ kéo về một phía thay vì làm nổi bật sự đối lập hoặc cấu trúc quan hệ liên kết giữa các thực thể.
+
 ## 2. Chunking, BM25, flat RAG
 
 Chỉ đo retrieval (BM25, không embedding), top-6 chunk như `flat_rag.answer`. Ô = recall@6 (hạng của chunk gold đầu tiên). Gold page bỏ tiền tố `graph-nexus-`.
