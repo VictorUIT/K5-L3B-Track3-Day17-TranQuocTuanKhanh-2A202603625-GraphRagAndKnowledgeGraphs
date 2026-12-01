@@ -10,5 +10,45 @@
     "llm_seconds": 1051.9,
     "cost_usd": 1.0521,
     "note": "recomputed from the LLM cache: 110 fast page-notes calls + 22 strong topic calls of the build that wrote data/wiki; excludes smoke-test and failed/retried runs; placeholder prices"
+  },
+  "graph": {
+    "nodes": 806,
+    "edges": 3287,
+    "node_types": {
+      "Symbol": 266,
+      "Page": 110,
+      "Option": 94,
+      "Feature": 83,
+      "Library": 56,
+      "Method": 53,
+      "Value": 50,
+      "Component": 36,
+      "Mode": 24,
+      "Event": 12,
+      "Section": 11,
+      "Object": 11
+    },
+    "relations": {
+      "MENTIONED_IN": 844,
+      "RELATED": 582,
+      "MENTIONS": 434,
+      "LINKS_TO": 347,
+      "MEMBER_OF": 256,
+      "CONFIGURED_BY": 176,
+      "PART_OF": 172,
+      "REQUIRES": 131,
+      "IN_SECTION": 110,
+      "NEXT": 95,
+      "DEFAULT_IS": 62,
+      "INCOMPATIBLE_WITH": 26,
+      "IGNORES": 22,
+      "ALTERNATIVE_TO": 18,
+      "REPLACED_BY": 12
+    },
+    "calls": 110,
+    "input_tokens": 124365,
+    "output_tokens": 45710,
+    "llm_seconds": 198.5,
+    "cost_usd": 0.7058
   }
 }
