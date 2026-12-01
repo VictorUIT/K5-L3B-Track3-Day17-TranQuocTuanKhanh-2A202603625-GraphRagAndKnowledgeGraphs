@@ -46,7 +46,76 @@ def heading_chunks(page: dict, max_chars: int = 2000) -> list[dict]:
       * Chunk text = breadcrumb + "\\n\\n" + body. Use _chunk() to build the dict.
     """
     # Part 2 — TODO: walk the lines, track the heading path, flush a chunk per section
-    raise NotImplementedError("TODO(Part 2): walk the lines, track the heading path, flush a chunk per section")
+    title = page["title"]
+    lines = page["markdown"].splitlines()
+
+    in_fence = False
+    # Lưu các heading cấp >= 2 theo thứ tự phân cấp: list[tuple[int, str]]
+    sub_headings: list[tuple[int, str]] = []
+    buf: list[str] = []
+    chunks: list[dict] = []
+    idx = 0
+
+    def current_breadcrumb() -> str:
+        parts = [title] + [h_title for _, h_title in sub_headings]
+        return " > ".join(parts)
+
+    def emit_pieces(body: str, breadcrumb: str) -> None:
+        nonlocal idx
+        cleaned = body.strip()
+        if not cleaned:
+            return
+
+        prefix = f"{breadcrumb}\n\n"
+        # Tách theo các khối ngăn cách bởi dòng trống
+        blocks = [b.strip() for b in re.split(r"\n\s*\n", cleaned) if b.strip()]
+        if not blocks:
+            return
+
+        pieces: list[str] = []
+        cur = ""
+        for blk in blocks:
+            candidate = blk if not cur else f"{cur}\n\n{blk}"
+            if len(prefix) + len(candidate) <= max_chars or not cur:
+                cur = candidate
+            else:
+                pieces.append(cur)
+                cur = blk
+        if cur:
+            pieces.append(cur)
+
+        for piece in pieces:
+            chunks.append(_chunk(page, idx, breadcrumb, f"{prefix}{piece}"))
+            idx += 1
+
+    breadcrumb = title
+    for line in lines:
+        if _FENCE.match(line.strip()):
+            in_fence = not in_fence
+            buf.append(line)
+            continue
+
+        if not in_fence:
+            m = _HEADING.match(line)
+            if m:
+                emit_pieces("\n".join(buf), breadcrumb)
+                buf = []
+
+                level = len(m.group(1))
+                h_text = m.group(2).strip()
+                if level == 1:
+                    sub_headings = []
+                else:
+                    sub_headings = [(lvl, t) for lvl, t in sub_headings if lvl < level]
+                    sub_headings.append((level, h_text))
+                breadcrumb = current_breadcrumb()
+                continue
+
+        buf.append(line)
+
+    # Flush section cuối cùng của trang
+    emit_pieces("\n".join(buf), breadcrumb)
+    return chunks
 
 
 def _chunk(page: dict, i: int, breadcrumb: str, text: str) -> dict:
