@@ -109,8 +109,45 @@ Trên mẫu 8 câu, 1.8 lời gọi thêm trung bình và độ trễ 4.6s (so v
 
 ## 4. Compiled wiki
 
-- Dòng `CONFLICT:` tìm được (trích nguyên văn) và kết quả kiểm tra trên trang gốc: …
-- Chi phí index wiki (`out/index_costs.json`): … lời gọi, … token vào / … token ra.
+- Dòng `CONFLICT:` tìm được (trích nguyên văn, topic `export` trong `data/wiki/_lint.md`):
+  > CONFLICT: PDF export "needs no dependency because the PDF writer is built into Nexus" [graph-nexus-features-pdf-export] vs "Map mode and PDF export need extra dependencies that Nexus does not bundle" [graph-nexus-installing-using-graph-nexus-with-rollup]
+
+  Kết quả kiểm tra trên trang gốc (`data/raw/`):
+
+  | Vế | Trang | Câu gốc |
+  |---|---|---|
+  | Không cần thư viện | `features-pdf-export` | "None. The PDF writer is built into Nexus, so there is nothing extra to install, import or load with a script tag." |
+  | Cần PDFKit | `about-security` | "Using PDF chart export requires importing PDFKit and optionally SVG-to-PDFKit as third-party plugins." |
+  | Cần PDFKit | `installing-upgrading` | Bảng tệp: `pdfkit.standalone.cjs` … "Required for PDF export" |
+  | Cần PDFKit | `integrations-third-party-libraries` | "PDF export uses PDFKit and can also use SVG-to-PDFKit." |
+  | Cần thêm dependency (không nêu tên) | `installing-using-graph-nexus-with-rollup` (cùng câu ở `…-webpack`, `…-plain-javascript`) | "Nexus also includes extra dependencies for map mode and PDF export. See their respective documentation for more information on how to use them." |
+
+  Các fact PDF đến được lời gọi compile của topic `export`: trong 15 related fact (BM25 top-15 từ trang ngoài topic) chỉ có 1 fact về PDF, của trang rollup; fact của `about-security` và `integrations-third-party-libraries` có trong `page_notes.json` nhưng không lọt top-15.
+
+- Số liệu khác của wiki (`scratch_part4.py`, không gọi API):
+
+  | Hạng mục | Kết quả |
+  |---|---|
+  | Lọc topic | 185 nhãn model đề xuất, 0 nhãn ngoài `TOPICS` bị loại, 0 trang phải dùng topic mặc định; 22/22 topic được dùng (`timeline-component` 41 trang … `map-mode` 1 trang) |
+  | Facts | TB 8.8 fact/trang, không trang nào 0 fact |
+  | Near-duplicate | 16 trang `timeline-react-*` → `timeline-js-*` (Jaccard 0.523–0.978); 5 trang react không bị đánh dấu (export, getting-started, instance-methods, migration, state-management); 153 fact của trang trùng bị loại khỏi wiki |
+  | Trích nguồn | 994/1014 bullet (98.0%) ngoài phần "Related topics" trích một slug có thật; bullet không trích chủ yếu là "None found." hoặc dòng tiêu đề nhóm |
+  | Bài bị cắt | 1/22: `timeline-component` chạm `max_tokens=8000` (tính cả token suy nghĩ) |
+  | Dòng `CONFLICT` | 30 dòng trong `_lint.md` |
+
+- Chi phí index wiki (`out/index_costs.json`): 132 lời gọi (110 fast ghi chú trang + 22 strong biên dịch topic), 306 321 token vào / 134 192 token ra (fast 207 960 / 53 404, strong 98 361 / 80 788), 1 051.9 s LLM, 1.0521 USD theo giá placeholder. Không tính lần thử `--limit 10` và các lần build lỗi/thử lại (trước khi `kb/llm.py` chuyển sang streaming).
+
+**Phân loại 30 dòng CONFLICT:** Gán nhãn trực tiếp 30 dòng ở phần 5 của output cho thấy 11/30 (36.7%) là mâu thuẫn thật (2, 3, 4, 9, 10, 11, 13, 15, 16, 17, 23), 10/30 (33.3%) là nhầm phạm vi (1, 5, 6, 7, 12, 14, 18, 19, 29, 30), và 9/30 (30.0%) là suy diễn quá mức (8, 20, 21, 22, 24, 25, 26, 27, 28). Nếu gộp các dòng lặp cùng một mâu thuẫn (2 & 15 về dependency/extra deps; 3, 4, 16, 23 về Leaflet; 11 & 17 về nexusgraph vs graph-nexus), 11 dòng thật tương ứng với 6 mâu thuẫn riêng biệt (dòng 9 và 10 thuộc export, 13 thuộc frameworks), cho thấy nhiều dòng trong _lint.md thực chất phản ánh lặp lại cùng một xung đột qua nhiều topic thay vì thêm mâu thuẫn mới.
+
+**Nhận xét:** Wiki phát hiện mâu thuẫn PDF ở bước index, còn việc trả lời q11 để dành cho Part 7. Đáng chú ý, mâu thuẫn về dependency lặp lại ở nhiều topic—như dòng 2 (build-typescript), 4 (dependencies-security) và 15 (getting-started)—cùng phản ánh xung đột giữa "no runtime dependencies" và "extra dependencies" từ nhiều góc nhìn khác nhau.
+
+Tuy nhiên, ở dòng CONFLICT PDF (dòng 9), việc trích dẫn phụ thuộc mạnh vào danh sách related_facts (top-15 BM25): do các fact nêu rõ PDFKit ở about-security và integrations-third-party-libraries bị các fact về WebGL, CORS và web server lấn khỏi top-15, bài export chỉ nhận được fact PDF từ rollup. Điều này cho thấy bước biên dịch có thể bắt được tín hiệu mâu thuẫn nhưng dễ chọn nguồn trích dẫn yếu khi ngữ cảnh liên quan bị giới hạn ở top-15.
+
+Về lọc topic, model tạo 185 nhãn hợp lệ, không nhãn nào bị loại và không trang nào rơi về topic mặc định, dù phân bố lệch mạnh (timeline-component có 41 trang, map-mode chỉ có 1 trang). Kết quả này cho thấy model bám danh sách TOPICS khá tốt trên tập hiện tại, nhưng việc bộ lọc không kích hoạt nhiều hơn có thể do chưa gặp trường hợp nhiễu/ngoại lệ mạnh hơn là do đã được thử thách đầy đủ.
+
+Về khử trùng lặp (dedup), việc loại 153 fact từ 16 trang react → js (Jaccard 0.523–0.978) giúp giảm trùng lặp khi biên dịch, nhưng cũng tạo rủi ro mất chi tiết riêng của bản React—đặc biệt ở các cặp có độ tương đồng thấp như handling-events (0.523), markers (0.597) và integration (0.607) nếu trang React có cú pháp component hoặc lưu ý không có ở bản JS (ngược lại 5 trang React không bị gộp vẫn giữ nguyên fact trong wiki).
+
+**Giới hạn:** Đánh giá còn các giới hạn sau: chưa chạy được --ask cho q11 do tài khoản hết credit; chi phí USD tính theo bảng giá placeholder và chưa cộng các lần build lỗi; bài timeline-component bị cắt; việc phân loại 30 dòng CONFLICT do một người tự gán nhãn; và rủi ro mất thông tin riêng của bản React ở các cặp dedup có Jaccard thấp chưa được đối chiếu trực tiếp từ page_notes.json hay trang gốc.
 
 ## 5. Knowledge graph
 
