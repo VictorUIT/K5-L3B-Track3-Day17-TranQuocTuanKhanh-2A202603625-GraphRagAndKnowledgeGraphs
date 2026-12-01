@@ -12,11 +12,30 @@
 
 ## 1. Khám phá corpus
 
-| Section | Số trang |
-| ------- | --------- |
-| …      | …        |
+| Section | Số trang | Số từ TB |
+|---|---:|---:|
+| timeline-js | 24 | 640 |
+| timeline-react | 21 | 626 |
+| examples | 13 | 97 |
+| features | 12 | 890 |
+| installing | 10 | 593 |
+| basics | 8 | 1022 |
+| best-practices | 7 | 609 |
+| integrations | 6 | 500 |
+| about | 5 | 424 |
+| graph-nexus | 3 | 1443 |
+| site | 1 | 633 |
+| **Tổng** | **110** | TB 626, trung vị 446 |
 
-Trang dài nhất / ngắn nhất: … · Số cặp gần trùng: … · Top symbol: …
+**Trang dài nhất / ngắn nhất:** dài nhất `graph-nexus-timeline-js-api` (6357 từ, 41 246 ký tự), tiếp theo `graph-nexus-timeline-react-api` (5315 từ); ngắn nhất `examples-teammessages` (19 từ, 105 ký tự), các trang `examples-*` khác cũng chỉ 20–30 từ.
+
+**Số cặp gần trùng** (Jaccard trên shingle 5 từ, so mọi cặp trong 110 trang): 16 cặp ≥ 0.5, 7 cặp ≥ 0.7, 2 cặp ≥ 0.9. 15/16 cặp là `timeline-js-*` ↔ `timeline-react-*` cùng đuôi slug (cao nhất `handling-time` 0.979, `time-zones` 0.924); cặp còn lại cùng section: `installing-using-graph-nexus-with-react` ↔ `…-with-vue` (0.555). Ghép theo đuôi slug: 19 cặp js/react, 15/19 có độ giống `difflib` ≥ 0.8.
+
+**Top symbol** (số trang chứa): `Chart.load` 12, `Chart.layout` 10, `Chart.foreground` 8, `Chart.merge` / `Chart.options` / `Chart.setProperties` / `Chart.expand` / `Graph.neighbours` 6. Có 266 symbol khác nhau, 185 symbol chỉ xuất hiện ở 1 trang, 76 trang không có symbol nào; `graph-nexus-api-signatures` chứa nhiều nhất (110).
+
+**Liên kết:** trung bình 3.2 link ra mỗi trang; trang được link tới nhiều nhất là `graph-nexus-api` (37), tiếp theo `timeline-react-api` (11), `basics-map-mode` (8).
+
+**Mâu thuẫn PDF:** `about-security`, `installing-upgrading`, `integrations-third-party-libraries` đều nói PDF export cần PDFKit (tuỳ chọn thêm SVG-to-PDFKit).
 
 Nhận xét (2–4 câu): đặc điểm nào làm chunk-level retrieval khó?
 
