@@ -1,8 +1,8 @@
 # Báo cáo Lab Day 17 — Agent Knowledge Base
 
-> Sao chép tệp này thành `REPORT.md` ở gốc repo. Tối đa 4 trang. Mỗi nhận định nên dẫn về một con số hoặc một câu hỏi cụ thể (`q11`, `q14`…).
-
-**Họ tên:** Trần Quốc Tuấn Khanh · **MSSV:** 2A202603625 · **Provider / model:** `LLM_PROVIDER=anthropic`, `MODEL_STRONG=claude-sonnet-5-5`, `MODEL_FAST=claude-haiku-5-5`
+**Họ tên:** Trần Quốc Tuấn Khanh · **MSSV:** 2A202603625 · **Provider / model:** hai provider theo từng phần —
+- `LLM_PROVIDER=anthropic`, `MODEL_STRONG=claude-sonnet-5-5`, `MODEL_FAST=claude-haiku-5-5`: mục 3 (agentic trace) và mục 4 (build wiki);
+- `LLM_PROVIDER=openai` qua endpoint tương thích OpenAI của Gemini, `MODEL_STRONG=MODEL_FAST=gemini-3.1-flash-lite`: mục 5 (trích triple), mục 6 và benchmark mục 7 (generator + judge).
 
 ## 0. Đọc repo (mục 0.1)
 
