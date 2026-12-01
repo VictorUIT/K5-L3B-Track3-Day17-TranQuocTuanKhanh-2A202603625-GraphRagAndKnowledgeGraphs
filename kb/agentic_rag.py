@@ -81,12 +81,62 @@ def _context(evidence: dict[str, dict]) -> str:
 
 
 # --------------------------------------------------------------------------- agent
+def _parse_verdict(raw: str) -> dict:
+    text = raw.strip()
+    if text.startswith("```"):
+        text = text.strip("`")
+        if text.lower().startswith("json"):
+            text = text[4:].strip()
+    start, end = text.find("{"), text.rfind("}")
+    data: dict = {}
+    if start != -1 and end != -1 and end >= start:
+        try:
+            parsed = json.loads(text[start : end + 1])
+            if isinstance(parsed, dict):
+                data = parsed
+        except json.JSONDecodeError:
+            data = {}
+
+    sufficient = bool(data.get("sufficient", False))
+    action = str(data.get("action", "answer" if sufficient else "search")).strip()
+    if action not in {"answer", "search", "open_page", "follow_links"}:
+        action = "answer" if sufficient else "search"
+    if sufficient:
+        action = "answer"
+
+    return {
+        "sufficient": sufficient,
+        "missing": "" if sufficient else str(data.get("missing", "")).strip(),
+        "action": action,
+        "arg": "" if action == "answer" else str(data.get("arg", "")).strip(),
+    }
+
 def judge(question: str, evidence: dict[str, dict], history: list[dict]) -> dict:
     """Ask the fast model for a sufficiency verdict + next action. Always returns a dict with
     keys sufficient (bool), missing (str), action (str), arg (str)."""
     # Part 3 — TODO: build the prompt (question, evidence, previous actions), call llm.chat with
-    raise NotImplementedError("TODO(Part 3): build the prompt (question, evidence, previous actions), call llm.chat with")
+    prev_actions = [
+        {"step": i, "sufficient": h.get("sufficient"), "action": h.get("action"), "arg": h.get("arg")}
+        for i, h in enumerate(history, 1)
+    ]
+    user_prompt = (
+        f"Question:\n{question}\n\n"
+        f"Previous actions:\n{json.dumps(prev_actions, ensure_ascii=False)}\n\n"
+        f"Evidence so far:\n{_context(evidence) or '(none)'}"
+    )
+    raw = llm.chat(user_prompt, system=JUDGE_SYSTEM, tier="fast")
+    if not isinstance(raw, str):
+        raw = getattr(raw, "content", "") or str(raw)
+    return _parse_verdict(raw)
 
+def _add_evidence(evidence: dict[str, dict], items: list[dict]) -> int:
+    added = 0
+    for item in items:
+        item_id = item.get("id")
+        if item_id and item_id not in evidence:
+            evidence[item_id] = item
+            added += 1
+    return added
 
 def answer(question: str, max_steps: int = 4) -> dict:
     """Run the loop. Returns {answer, pages, steps, sufficient, trace, context_tokens}.
@@ -99,7 +149,53 @@ def answer(question: str, max_steps: int = 4) -> dict:
        signal for *selective generation* (you may abstain when it is False).
     """
     # Part 3 — TODO: implement the loop described above
-    raise NotImplementedError("TODO(Part 3): implement the loop described above")
+    evidence: dict[str, dict] = {}
+    _add_evidence(evidence, tool_search(question))
+
+    trace: list[dict] = []
+    sufficient = False
+
+    for _ in range(max_steps):
+        verdict = judge(question, evidence, trace)
+        trace.append(verdict)
+        sufficient = bool(verdict["sufficient"])
+
+        if sufficient or verdict["action"] == "answer":
+            break
+
+        tool_fn = TOOLS.get(verdict["action"])
+        arg = verdict["arg"].strip()
+        if tool_fn is None or not arg:
+            break
+
+        added = _add_evidence(evidence, tool_fn(arg))
+        verdict["added"] = added
+        if added == 0:
+            break
+
+    context = _context(evidence)
+    gen_out = generate(question, context)
+    if isinstance(gen_out, dict):
+        ans_text = gen_out.get("answer", "")
+        context_tokens = gen_out.get("context_tokens", max(1, len(context) // 4))
+    else:
+        ans_text = str(gen_out)
+        context_tokens = max(1, len(context) // 4)
+
+    pages: list[str] = []
+    for item in evidence.values():
+        slug = item.get("slug")
+        if slug and slug not in pages:
+            pages.append(slug)
+
+    return {
+        "answer": ans_text,
+        "pages": pages,
+        "steps": len(trace),
+        "sufficient": sufficient,
+        "trace": trace,
+        "context_tokens": context_tokens,
+    }
 
 
 if __name__ == "__main__":
